@@ -58,12 +58,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      resizeToAvoidBottomInset: true,
       appBar: AppBar(title: const Text('New Password')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior:
-          ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Padding(
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
@@ -72,7 +69,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               children: [
                 const SizedBox(height: 24),
                 const Icon(Icons.lock_outline,
-                    size: 72, color: Color(0xFF6C5CE7)),
+                    size: 72, color: Color(0xFF8DC63F)),
                 const SizedBox(height: 24),
                 const Text('Create new password',
                     style: TextStyle(
@@ -114,7 +111,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   validator: (v) =>
                   v != _pwd.text ? 'Passwords do not match' : null,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 32),
                 _loading
                     ? const Center(child: CircularProgressIndicator())
                     : ElevatedButton(

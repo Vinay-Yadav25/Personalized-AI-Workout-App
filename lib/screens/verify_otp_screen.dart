@@ -117,19 +117,16 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      resizeToAvoidBottomInset: true,
       appBar: AppBar(title: const Text('Verify OTP')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 24),
               const Icon(Icons.mark_email_read_outlined,
-                  size: 72, color: Color(0xFF00CEC9)),
+                  size: 72, color: Color(0xFFC0C0C0)),
               const SizedBox(height: 24),
               const Text('Check your email',
                   style: TextStyle(
@@ -145,7 +142,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
 
               // 6 OTP boxes
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: List.generate(6, (i) => _OtpBox(
                   controller: _ctrl[i],
                   focusNode:  _focus[i],
@@ -159,7 +156,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
                   : ElevatedButton(
                 onPressed: _verify,
                 child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
+                  padding: EdgeInsets.symmetric(vertical: 4),
                   child: Text('Verify OTP'),
                 ),
               ),
@@ -206,24 +203,22 @@ class _OtpBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 54,
-      height: 62,
+      width: 46,
+      height: 56,
       child: TextField(
         controller:   controller,
         focusNode:    focusNode,
         onChanged:    onChanged,
-        textAlign: TextAlign.center,
-        textAlignVertical: TextAlignVertical.center,
-        keyboardType: const TextInputType.numberWithOptions(decimal: false, signed: false),
+        textAlign:    TextAlign.center,
+        keyboardType: TextInputType.number,
         maxLength:    1,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         style: const TextStyle(
             fontSize: 24, fontWeight: FontWeight.bold),
         decoration: InputDecoration(
           counterText: '',
-          contentPadding: const EdgeInsets.symmetric(vertical: 16),
           filled: true,
-          fillColor: const Color(0xFF1A1A2E),
+          fillColor: const Color(0xFF161616),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,
@@ -231,7 +226,7 @@ class _OtpBox extends StatelessWidget {
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(
-                color: Color(0xFF6C5CE7), width: 2),
+                color: Color(0xFF8DC63F), width: 2),
           ),
         ),
       ),

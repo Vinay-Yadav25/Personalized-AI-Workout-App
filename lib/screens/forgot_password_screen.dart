@@ -42,12 +42,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      resizeToAvoidBottomInset: true,
       appBar: AppBar(title: const Text('Forgot Password')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior:
-          ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Padding(
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
@@ -56,7 +53,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               children: [
                 const SizedBox(height: 24),
                 const Icon(Icons.lock_reset,
-                    size: 72, color: Color(0xFF6C5CE7)),
+                    size: 72, color: Color(0xFF8DC63F)),
                 const SizedBox(height: 24),
                 const Text(
                   'Reset your password',

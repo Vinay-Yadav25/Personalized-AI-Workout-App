@@ -25,14 +25,14 @@ class ProgressScreen extends StatelessWidget {
               icon: Icons.calendar_today,
               label: 'Workouts',
               value: '${pp.totalWorkouts}',
-              color: const Color(0xFF6C5CE7),
+              color: const Color(0xFF8DC63F),
             ),
             const SizedBox(width: 12),
             _StatCard(
               icon: Icons.check_circle_outline,
               label: 'Exercises',
               value: '${pp.totalCompleted}',
-              color: const Color(0xFF00CEC9),
+              color: const Color(0xFFC0C0C0),
             ),
             const SizedBox(width: 12),
             _StatCard(
@@ -87,7 +87,7 @@ class ProgressScreen extends StatelessWidget {
               final pctColor  = completed == 0
                   ? Colors.redAccent
                   : completed == total
-                  ? const Color(0xFF00CEC9)
+                  ? const Color(0xFFC0C0C0)
                   : Colors.orangeAccent;
 
               return Card(
@@ -96,7 +96,7 @@ class ProgressScreen extends StatelessWidget {
                   leading: CircleAvatar(
                     backgroundColor: completed == 0
                         ? Colors.grey.shade700
-                        : const Color(0xFF6C5CE7),
+                        : const Color(0xFF8DC63F),
                     child: Icon(
                       completed == 0
                           ? Icons.close
@@ -206,14 +206,14 @@ class ProgressScreen extends StatelessWidget {
             spots: spots,
             isCurved: true,
             curveSmoothness: 0.3,
-            color: const Color(0xFF00CEC9),
+            color: const Color(0xFFC0C0C0),
             barWidth: 3,
             dotData: FlDotData(
               show: true,
               getDotPainter: (spot, _, __, ___) => FlDotCirclePainter(
                 radius: 4,
                 color: spot.y == 100
-                    ? const Color(0xFF00CEC9)
+                    ? const Color(0xFFC0C0C0)
                     : spot.y == 0
                     ? Colors.redAccent
                     : Colors.orangeAccent,
@@ -223,7 +223,7 @@ class ProgressScreen extends StatelessWidget {
             ),
             belowBarData: BarAreaData(
               show: true,
-              color: const Color(0xFF00CEC9).withOpacity(0.12),
+              color: const Color(0xFFC0C0C0).withOpacity(0.12),
             ),
           ),
         ],

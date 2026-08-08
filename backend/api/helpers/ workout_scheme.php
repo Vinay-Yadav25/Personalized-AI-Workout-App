@@ -1,11 +1,10 @@
 <?php
 /**
- * workout_scheme.php — shared rep/set periodization logic
- * Used by both generate.php (new routines) and continue.php
- * (recalculating existing exercises for the new week's phase).
+ * workout_scheme.php — shared exercise selection + periodization +
+ * progressive overload logic. Used by generate.php and continue.php.
  */
 
-// Detect isometric/time-based moves (planks, holds) or Cardio exercises
+// ── Movement type detection ───────────────────────────────────────────────────
 function isTimeBased(array $ex): bool {
     if (($ex['muscle_group'] ?? '') === 'Cardio') return true;
     foreach (['Plank', 'Hold', 'Wall Sit', 'Dead Hang', 'L-Sit'] as $kw) {
@@ -14,82 +13,29 @@ function isTimeBased(array $ex): bool {
     return false;
 }
 
-/**
- * Build a realistic sets/reps scheme for ONE exercise based on its type + phase.
- *
- * 4-week mesocycle:
- *   Phase 1 → Hypertrophy: baseline reps/sets
- *   Phase 2 → Volume:      +1 set, standard reps
- *   Phase 3 → Intensity:   heavier (fewer reps), same sets
- *   Phase 4 → Deload:      -1 set, lighter, easier recovery
- *
- * @return array [int $sets, string $repsCsv]
- */
-function buildScheme(bool $isCompound, bool $isTimeBased, int $baseSets, int $baseReps, int $phase): array
-{
-    if ($isTimeBased) {
-        $seconds = 20;
-        $sets    = $baseSets;
-        if ($phase === 2) $seconds += 5;
-        if ($phase === 3) $seconds += 10;
-        if ($phase === 4) { $seconds = 15; $sets = max(2, $sets - 1); }
-        return [$sets, implode(',', array_fill(0, $sets, $seconds . 's'))];
+// ── Duplicate-movement detection ──────────────────────────────────────────────
+// Prevents selecting two exercises that are the same movement under
+// different names — e.g. "Arnold Press" and "Dumbbell Arnold Press".
+const EQUIPMENT_PREFIX_WORDS = [
+    'dumbbell', 'barbell', 'cable', 'band', 'resistance band', 'kettlebell',
+    'machine', 'bodyweight', 'ez barbell', 'trx', 'smith',
+];
+
+function isRedundantDuplicate(array $a, array $b): bool {
+    $an = strtolower(trim($a['name']));
+    $bn = strtolower(trim($b['name']));
+    if ($an === $bn) return true;
+    foreach (EQUIPMENT_PREFIX_WORDS as $prefix) {
+        if ($an === strtolower($prefix . ' ' . $b['name'])) return true;
+        if ($bn === strtolower($prefix . ' ' . $a['name'])) return true;
     }
-
-    if ($isCompound) {
-        $sets = $baseSets;
-        $topReps = $baseReps + (($sets - 1) * 2);
-
-        if ($phase === 2) $sets += 1;
-        if ($phase === 3) $topReps = max(4, $topReps - 4);
-        if ($phase === 4) { $sets = max(2, $sets - 1); $topReps = $baseReps; }
-
-        $repsArr = [];
-        $r = $topReps;
-        for ($i = 0; $i < $sets; $i++) {
-            $repsArr[] = max(4, $r);
-            $r -= 2;
-        }
-        return [$sets, implode(',', $repsArr)];
-    }
-
-    // Isolation
-    $sets = $baseSets;
-    $reps = $baseReps;
-    if ($phase === 2) $reps += 2;
-    if ($phase === 3) $reps = max(6, $reps - 2);
-    if ($phase === 4) { $sets = max(2, $sets - 1); $reps = $baseReps; }
-
-    return [$sets, implode(',', array_fill(0, $sets, $reps))];
+    return false;
 }
 
-// Base sets/reps per goal (before periodization adjustment).
-// NOTE: exercise COUNT is no longer decided by goal — see
-// exerciseCountForGroups() below, which decides based on how many
-// muscle groups a day targets (single vs double split).
-function goalBaseConfig(string $goal): array
-{
-    $config = [
-        'build_muscle' => ['sets' => 4, 'reps' => 8],
-        'lose_fat'     => ['sets' => 3, 'reps' => 15],
-        'maintain'     => ['sets' => 3, 'reps' => 12],
-    ];
-    return $config[$goal] ?? $config['build_muscle'];
-}
-
-// Which 4-week mesocycle phase a given week number falls into (1-4)
-function weekPhase(int $weekNumber): int
-{
-    $phase = $weekNumber % 4;
-    return $phase === 0 ? 4 : $phase;
-}
-
-// FIX: exercise count is now driven by how many muscle groups a day
-// targets, not by fitness goal:
-//   1 muscle group  (e.g. "Chest")          → 6 exercises
-//   2 muscle groups (e.g. "Chest+Triceps")  → 8 exercises, split evenly
-function exerciseCountForGroups(int $numGroups): int
-{
+// ── Exercise count per day ─────────────────────────────────────────────────────
+// 1 muscle group  (e.g. "Chest")          → 6 exercises
+// 2 muscle groups (e.g. "Chest+Triceps")  → 8 exercises, split evenly
+function exerciseCountForGroups(int $numGroups): int {
     return $numGroups >= 2 ? 8 : 6;
 }
 
@@ -98,8 +44,6 @@ function exerciseCountForGroups(int $numGroups): int
  *  Tier 1 — full filters (equipment + difficulty)
  *  Tier 2 — drop equipment filter (small home exercise pool)
  *  Tier 3 — drop difficulty too (guarantees exercises exist)
- *
- * $excludeIds prevents picking the same exercise twice across groups/top-up.
  */
 function fetchGroupExercises(
     PDO $pdo, string $group, string $difficulty,
@@ -115,7 +59,6 @@ function fetchGroupExercises(
         $excludeSql = "AND e.id NOT IN ($idPh)";
     }
 
-    // ── Tier 1: full filters ────────────────────────────────────────────────
     $sql = "SELECT * FROM exercises e
             WHERE e.muscle_group = ? AND e.difficulty = ?
                   $equipmentFilter $excludeSql
@@ -126,7 +69,6 @@ function fetchGroupExercises(
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     if (count($rows) >= $limit) return $rows;
 
-    // ── Tier 2: drop equipment filter ───────────────────────────────────────
     $gotIds = array_merge($excludeIds, array_column($rows, 'id'));
     $excludeSql2 = '';
     if (!empty($gotIds)) {
@@ -142,7 +84,6 @@ function fetchGroupExercises(
     $rows = array_merge($rows, $stmt2->fetchAll(PDO::FETCH_ASSOC));
     if (count($rows) >= $limit) return $rows;
 
-    // ── Tier 3: drop difficulty too ─────────────────────────────────────────
     $gotIds = array_merge($excludeIds, array_column($rows, 'id'));
     $excludeSql3 = '';
     if (!empty($gotIds)) {
@@ -161,13 +102,10 @@ function fetchGroupExercises(
 }
 
 /**
- * Fetch a balanced set of exercises across 1-2 muscle groups.
- *   1 group  → all $totalLimit exercises from that group
- *   2 groups → split evenly (e.g. 8 → 4+4), each group independently
- *              runs the fallback chain so a small pool in one group
- *              doesn't starve the other.
- * If the combined result still falls short of $totalLimit (very small
- * exercise pool), tops up from either group, excluding duplicates.
+ * Fetch a balanced set of exercises across 1-2 muscle groups, skipping
+ * any candidate that is a redundant duplicate movement of one already
+ * selected (e.g. won't pick both "Arnold Press" and "Dumbbell Arnold
+ * Press" for the same day).
  */
 function fetchBalancedExercises(
     PDO $pdo, array $groups, string $difficulty,
@@ -183,19 +121,30 @@ function fetchBalancedExercises(
     $usedIds = [];
 
     foreach ($groups as $i => $group) {
-        // Distribute any remainder to the first group(s) so totals add up exactly
         $limitForGroup = $base + ($i < $remainder ? 1 : 0);
+
+        // Over-fetch a small buffer so there's room to skip duplicates
         $rows = fetchGroupExercises(
             $pdo, $group, $difficulty, $equipmentFilter, $equipmentOrder,
-            $goalOrder, $typeOrder, $seed, $limitForGroup, $usedIds
+            $goalOrder, $typeOrder, $seed, $limitForGroup + 4, $usedIds
         );
+
+        $addedForGroup = 0;
         foreach ($rows as $r) {
+            if ($addedForGroup >= $limitForGroup) break;
+
+            $isDuplicate = false;
+            foreach ($result as $existing) {
+                if (isRedundantDuplicate($r, $existing)) { $isDuplicate = true; break; }
+            }
+            if ($isDuplicate) continue;
+
             $result[]  = $r;
             $usedIds[] = $r['id'];
+            $addedForGroup++;
         }
     }
 
-    // Top-up if the combined pool still came up short overall
     if (count($result) < $totalLimit) {
         $needed       = $totalLimit - count($result);
         $placeholders = implode(',', array_fill(0, $numGroups, '?'));
@@ -209,11 +158,187 @@ function fetchBalancedExercises(
         $sql = "SELECT * FROM exercises e
                 WHERE e.muscle_group IN ($placeholders) $excludeSql
                 ORDER BY $typeOrder $goalOrder $equipmentOrder RAND()
-                LIMIT $needed";
+                LIMIT " . ($needed + 4);
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        $result = array_merge($result, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (count($result) >= $totalLimit) break;
+            $isDuplicate = false;
+            foreach ($result as $existing) {
+                if (isRedundantDuplicate($r, $existing)) { $isDuplicate = true; break; }
+            }
+            if ($isDuplicate) continue;
+            $result[] = $r;
+        }
     }
 
     return $result;
+}
+
+// ── Base sets per goal (starting point BEFORE long-term progression adds more) ──
+// Reps are NO LONGER goal-driven — compound is always 8-10, isolation is
+// always 12-15, regardless of goal.
+function goalBaseConfig(string $goal): array {
+    $config = [
+        'build_muscle' => ['sets' => 4],
+        'lose_fat'     => ['sets' => 3],
+        'maintain'     => ['sets' => 3],
+    ];
+    return $config[$goal] ?? $config['build_muscle'];
+}
+
+// ── Short-term (4-week) phase — micro-variation within one mesocycle block ────
+function weekPhase(int $weekNumber): int {
+    $phase = $weekNumber % 4;
+    return $phase === 0 ? 4 : $phase;
+}
+
+// ── Long-term progression — which 4-week BLOCK are we in? ─────────────────────
+function mesocycleBlock(int $weekNumber): int {
+    return (int)ceil($weekNumber / 4);
+}
+
+/**
+ * How aggressively training gets harder block-over-block, and when
+ * dropsets/supersets unlock, tuned per experience level.
+ */
+function experienceProgressionConfig(string $experience, int $block): array {
+    $config = [
+        'beginner' => [
+            'setsDivisor' => 2, 'maxExtraSets' => 2,
+            'dropsetFromBlock' => 3, 'supersetFromBlock' => 4,
+        ],
+        'intermediate' => [
+            'setsDivisor' => 1, 'maxExtraSets' => 3,
+            'dropsetFromBlock' => 2, 'supersetFromBlock' => 3,
+        ],
+        'advanced' => [
+            'setsDivisor' => 1, 'maxExtraSets' => 4,
+            'dropsetFromBlock' => 1, 'supersetFromBlock' => 2,
+        ],
+    ];
+    $c = $config[$experience] ?? $config['beginner'];
+    $extraSets = min($c['maxExtraSets'], intdiv(max(0, $block - 1), $c['setsDivisor']));
+
+    return [
+        'extraSets'      => $extraSets,
+        'unlockDropset'  => $block >= $c['dropsetFromBlock'],
+        'unlockSuperset' => $block >= $c['supersetFromBlock'],
+    ];
+}
+
+/**
+ * Build sets/reps for ONE exercise.
+ *  - Compound:   fixed 8-10 rep range, slight taper across sets
+ *  - Isolation:  fixed 12-15 rep range, straight sets
+ *  - Time-based: seconds-based hold, scales gently with phase
+ */
+function buildScheme(bool $isCompound, bool $isTimeBased, int $baseSets, int $phase): array {
+    // FIX: at later mesocycle blocks, base sets + progression extraSets could
+    // stack up to 7-8 sets per exercise (e.g. build_muscle base=4 + advanced
+    // max extra=4 = 8) — far too much volume for a single exercise. Cap the
+    // final set count at 5 regardless of how much progression has accrued;
+    // long-term overload should still show up via reps/technique, not by
+    // letting set count run away unbounded.
+    $maxSets = 5;
+    $baseSets = min($baseSets, $maxSets);
+
+    if ($isTimeBased) {
+        $seconds = 20;
+        $sets = $baseSets;
+        if ($phase === 2) $seconds += 5;
+        if ($phase === 3) $seconds += 10;
+        if ($phase === 4) { $seconds = 15; $sets = max(2, $sets - 1); }
+        $sets = min($sets, $maxSets);
+        return [$sets, implode(',', array_fill(0, $sets, $seconds . 's'))];
+    }
+
+    if ($isCompound) {
+        $sets = $baseSets;
+        if ($phase === 4) $sets = max(2, $sets - 1);
+        $sets = min($sets, $maxSets);
+
+        $repsArr = [];
+        for ($i = 0; $i < $sets; $i++) {
+            $r = max(8, 10 - $i);
+            if ($phase === 3) $r = max(8, $r - 1);
+            $repsArr[] = $r;
+        }
+        return [$sets, implode(',', $repsArr)];
+    }
+
+    $sets = $baseSets;
+    if ($phase === 4) $sets = max(2, $sets - 1);
+    $sets = min($sets, $maxSets);
+    $reps = 13;
+    if ($phase === 2) $reps = 15;
+    if ($phase === 3) $reps = 12;
+
+    return [$sets, implode(',', array_fill(0, $sets, $reps))];
+}
+
+/**
+ * Assigns sets/reps/technique/superset_group to EVERY exercise in a
+ * routine based on the current week's block + phase + experience level.
+ * Single source of truth used by both generate.php and continue.php.
+ */
+function assignExerciseSchemes(PDO $pdo, int $routineId, string $experience, string $goal, int $weekNumber): void {
+    $gc    = goalBaseConfig($goal);
+    $phase = weekPhase($weekNumber);
+    $block = mesocycleBlock($weekNumber);
+    $prog  = experienceProgressionConfig($experience, $block);
+
+    $dayStmt = $pdo->prepare("SELECT id FROM routine_days WHERE routine_id = ?");
+    $dayStmt->execute([$routineId]);
+    $dayIds = $dayStmt->fetchAll(PDO::FETCH_COLUMN);
+
+    foreach ($dayIds as $dayId) {
+        $exStmt = $pdo->prepare("
+            SELECT re.id, e.name, e.muscle_group, e.exercise_type
+            FROM routine_exercises re
+            JOIN exercises e ON e.id = re.exercise_id
+            WHERE re.routine_day_id = ?
+            ORDER BY re.id ASC
+        ");
+        $exStmt->execute([$dayId]);
+        $exercises = $exStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $isolationIds = [];
+
+        foreach ($exercises as $ex) {
+            $isCompound = ($ex['exercise_type'] ?? 'isolation') === 'compound';
+            $timeBased  = isTimeBased($ex);
+            $baseSets   = $gc['sets'] + $prog['extraSets'];
+
+            [$sets, $repsStr] = buildScheme($isCompound, $timeBased, $baseSets, $phase);
+
+            $pdo->prepare("
+                UPDATE routine_exercises
+                SET sets = ?, reps = ?, technique = 'normal', superset_group = NULL
+                WHERE id = ?
+            ")->execute([$sets, $repsStr, $ex['id']]);
+
+            if (!$isCompound && !$timeBased) {
+                $isolationIds[] = $ex['id'];
+            }
+        }
+
+        if ($prog['unlockDropset'] && !empty($isolationIds)) {
+            $dropId = end($isolationIds);
+            $pdo->prepare("UPDATE routine_exercises SET technique = 'dropset' WHERE id = ?")
+                ->execute([$dropId]);
+        }
+
+        if ($prog['unlockSuperset'] && count($isolationIds) >= 2) {
+            $groupId = $dayId;
+            $pairA = $isolationIds[0];
+            $pairB = $isolationIds[1];
+            $pdo->prepare("
+                UPDATE routine_exercises
+                SET technique = 'superset', superset_group = ?
+                WHERE id IN (?, ?)
+            ")->execute([$groupId, $pairA, $pairB]);
+        }
+    }
 }

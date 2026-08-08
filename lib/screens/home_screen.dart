@@ -78,8 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _onTabSelected,
-        backgroundColor: const Color(0xFF1A1A2E),
-        indicatorColor: const Color(0xFF6C5CE7).withOpacity(0.3),
+        backgroundColor: const Color(0xFF161616),
+        indicatorColor: const Color(0xFF8DC63F).withOpacity(0.3),
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.fitness_center), label: 'Routine'),

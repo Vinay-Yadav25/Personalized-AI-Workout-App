@@ -27,12 +27,23 @@ $ds = $pdo->prepare("
 $ds->execute([$routine['id']]);
 $days = $ds->fetchAll(PDO::FETCH_ASSOC);
 
-// Fetch exercises for each day
+// Fetch exercises for each day — LEFT JOIN to itself finds the paired
+// superset exercise's name (same routine_day + same superset_group,
+// different row) so the UI can say "Superset with: X" instead of a
+// generic label.
 $exStmt = $pdo->prepare("
     SELECT re.id, re.sets, re.reps, re.is_completed,
-           e.name, e.muscle_group, e.equipment, e.gif_url
+           re.technique, re.superset_group,
+           e.name, e.muscle_group, e.equipment, e.gif_url,
+           partner_e.name AS superset_partner_name
     FROM routine_exercises re
     JOIN exercises e ON e.id = re.exercise_id
+    LEFT JOIN routine_exercises partner_re
+           ON partner_re.routine_day_id = re.routine_day_id
+          AND partner_re.superset_group = re.superset_group
+          AND partner_re.id != re.id
+          AND re.superset_group IS NOT NULL
+    LEFT JOIN exercises partner_e ON partner_e.id = partner_re.exercise_id
     WHERE re.routine_day_id = ?
 ");
 

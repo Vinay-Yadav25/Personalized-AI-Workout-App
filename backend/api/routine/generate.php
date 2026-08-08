@@ -45,18 +45,9 @@ $splitConfig = [
 
 $workoutDays = $splitConfig[$goal][$split] ?? $splitConfig['build_muscle']['single'];
 
-// FIX: start_date is ALWAYS forced to this Monday (see the routines
-//      INSERT below), so day 1=Mon … day 7=Sun is guaranteed no matter
-//      which day of the week "Generate" is pressed on.
-//      The old code computed Rest's position from TODAY's weekday
-//      (date('N')) — a leftover from before start_date was locked to
-//      Monday — which shoved Rest into the wrong slot (e.g. Thursday)
-//      whenever Generate wasn't pressed on a Sunday.
-//      Rest must simply always be appended as the 7th day.
+// start_date is ALWAYS forced to this Monday, so day 7 is always Sunday
 $workoutDays[] = 'Rest';
 $splits = $workoutDays;
-
-$gc = goalBaseConfig($goal);
 
 // ── 2. Location → Equipment filter + preference ordering ─────────────────────
 $equipmentFilter = '';
@@ -105,8 +96,6 @@ if ($goal === 'lose_fat') {
     $goalOrder = "CASE e.muscle_group WHEN 'Cardio' THEN 1 ELSE 2 END ASC,";
 }
 
-// Compound lifts sequenced FIRST — matches real program design
-// (heavy compound work while fresh, isolation moves after)
 $typeOrder = "CASE e.exercise_type WHEN 'compound' THEN 1 ELSE 2 END ASC,";
 
 // ── 3. Create Routine Record ──────────────────────────────────────────────────
@@ -114,7 +103,6 @@ $cnt = $pdo->prepare("SELECT COUNT(*) FROM routines WHERE user_id = ?");
 $cnt->execute([$uid]);
 $seed       = (int)$cnt->fetchColumn();
 $weekNumber = $seed + 1;
-$phase      = weekPhase($weekNumber);
 
 $pdo->prepare("
     INSERT INTO routines (user_id, week_number, variation_seed, start_date)
@@ -122,22 +110,18 @@ $pdo->prepare("
 ")->execute([$uid, $weekNumber, $seed]);
 $routineId = $pdo->lastInsertId();
 
-// ── 4. Build Each Day ─────────────────────────────────────────────────────────
+// ── 4. Build Each Day — just pick WHICH exercises, not sets/reps yet ──────────
+// (Sets/reps/technique are assigned in one pass below via
+// assignExerciseSchemes, so periodization logic lives in exactly one place.)
 foreach ($splits as $i => $focus) {
     $pdo->prepare("
         INSERT INTO routine_days (routine_id, day_of_week, focus) VALUES (?, ?, ?)
     ")->execute([$routineId, $i + 1, $focus]);
     $dayId = $pdo->lastInsertId();
 
-    // ── Rest (Sunday) — no exercises ────────────────────────────────────────
-    if ($focus === 'Rest') {
-        continue;
-    }
+    if ($focus === 'Rest') continue;
 
     $groups    = explode('+', str_replace(' ', '', $focus));
-    // FIX: exercise count is now based on how many muscle groups this
-    //      day targets (1 → 6 exercises, 2 → 8 exercises balanced
-    //      across both), not on the fitness goal.
     $numGroups = count($groups);
     $limit     = exerciseCountForGroups($numGroups);
 
@@ -147,18 +131,16 @@ foreach ($splits as $i => $focus) {
     );
 
     foreach ($exRows as $ex) {
-        $isCompound = ($ex['exercise_type'] ?? 'isolation') === 'compound';
-        $timeBased  = isTimeBased($ex);
-
-        [$sets, $repsStr] = buildScheme(
-            $isCompound, $timeBased, $gc['sets'], $gc['reps'], $phase
-        );
-
+        // Placeholder sets/reps — assignExerciseSchemes() sets the real
+        // values right after this loop, based on week/block/experience.
         $pdo->prepare("
             INSERT INTO routine_exercises (routine_day_id, exercise_id, sets, reps)
-            VALUES (?, ?, ?, ?)
-        ")->execute([$dayId, $ex['id'], $sets, $repsStr]);
+            VALUES (?, ?, 3, '10')
+        ")->execute([$dayId, $ex['id']]);
     }
 }
+
+// ── 5. Assign sets/reps/technique/superset for the whole routine at once ─────
+assignExerciseSchemes($pdo, $routineId, $exp, $goal, $weekNumber);
 
 echo json_encode(["success" => true, "routine_id" => $routineId]);

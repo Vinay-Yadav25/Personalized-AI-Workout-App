@@ -53,7 +53,7 @@ class _SignupScreenState extends State<SignupScreen> {
               children: [
                 const SizedBox(height: 12),
                 const Icon(Icons.person_add_alt_1,
-                    size: 64, color: Color(0xFF00CEC9)),
+                    size: 64, color: Color(0xFFC0C0C0)),
                 const SizedBox(height: 24),
                 TextFormField(
                   controller: name,

@@ -48,7 +48,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(children: [
               CircleAvatar(
                 radius: 48,
-                backgroundColor: const Color(0xFF6C5CE7),
+                backgroundColor: const Color(0xFF8DC63F),
                 child: Text(
                   (auth.userName ?? 'U')[0].toUpperCase(),
                   style: const TextStyle(fontSize: 36, color: Colors.white),
@@ -102,7 +102,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _row(String label, String value, IconData icon) => Card(
     child: ListTile(
-      leading: Icon(icon, color: const Color(0xFF00CEC9)),
+      leading: Icon(icon, color: const Color(0xFFC0C0C0)),
       title: Text(label),
       trailing: Text(value,
           style: const TextStyle(

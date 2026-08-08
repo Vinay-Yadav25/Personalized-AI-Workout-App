@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ai_workout_application/main.dart';
-import 'package:ai_workout_application/providers/auth_provider.dart';
+import 'package:Myolix/main.dart';
+import 'package:Myolix/providers/auth_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -51,7 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 const SizedBox(height: 24),
                 const Icon(Icons.fitness_center,
-                    size: 72, color: Color(0xFF6C5CE7)),
+                    size: 72, color: Color(0xFF8DC63F)),
                 const SizedBox(height: 32),
 
                 // Email

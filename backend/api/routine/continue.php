@@ -22,9 +22,8 @@ if ($action === 'continue') {
     }
 
     $newWeekNumber = $routine['week_number'] + 1;
-    $phase         = weekPhase($newWeekNumber);
 
-    // Advance week + reset dates to this Monday (keeps Sunday = recovery day)
+    // Advance week + reset dates to this Monday (keeps Sunday = rest day)
     $pdo->prepare("
         UPDATE routines
         SET status      = 'active',
@@ -44,37 +43,21 @@ if ($action === 'continue') {
         WHERE rd.routine_id = ?
     ")->execute([$routine['id']]);
 
-    // FIX: recalculate sets/reps for the NEW week's periodization phase.
-    //      Without this, "Continue" just repeated the exact same reps
-    //      forever — the exercises never actually got harder or lighter,
-    //      which isn't how a real progressive program works.
+    // Recalculate sets/reps/technique/superset_group for the NEW week's
+    // mesocycle block + phase, using the SAME logic generate.php uses —
+    // this is what makes week 9 genuinely harder than week 1, not just
+    // a repeat of the same 4-week cycle forever.
     $p = $pdo->prepare("SELECT * FROM user_profiles WHERE user_id = ?");
     $p->execute([$uid]);
     $profile = $p->fetch(PDO::FETCH_ASSOC);
-    $gc      = goalBaseConfig($profile['goal'] ?? 'build_muscle');
 
-    $exStmt = $pdo->prepare("
-        SELECT re.id AS routine_exercise_id,
-               e.name, e.muscle_group, e.exercise_type
-        FROM routine_exercises re
-        JOIN routine_days rd ON rd.id = re.routine_day_id
-        JOIN exercises e     ON e.id  = re.exercise_id
-        WHERE rd.routine_id = ?
-    ");
-    $exStmt->execute([$routine['id']]);
-
-    foreach ($exStmt->fetchAll(PDO::FETCH_ASSOC) as $ex) {
-        $isCompound = ($ex['exercise_type'] ?? 'isolation') === 'compound';
-        $timeBased  = isTimeBased($ex);
-
-        [$sets, $repsStr] = buildScheme(
-            $isCompound, $timeBased, $gc['sets'], $gc['reps'], $phase
-        );
-
-        $pdo->prepare("
-            UPDATE routine_exercises SET sets = ?, reps = ? WHERE id = ?
-        ")->execute([$sets, $repsStr, $ex['routine_exercise_id']]);
-    }
+    assignExerciseSchemes(
+        $pdo,
+        $routine['id'],
+        $profile['experience'] ?? 'beginner',
+        $profile['goal'] ?? 'build_muscle',
+        $newWeekNumber
+    );
 
     echo json_encode(["mode" => "continued", "week_number" => $newWeekNumber]);
 } else {

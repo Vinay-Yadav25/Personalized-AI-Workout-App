@@ -174,8 +174,8 @@ class _PlanHeader extends StatelessWidget {
     4: 'Deload',
   };
   static const _phaseColors = {
-    1: Color(0xFF6C5CE7),
-    2: Color(0xFF00CEC9),
+    1: Color(0xFF8DC63F),
+    2: Color(0xFFC0C0C0),
     3: Color(0xFFFF6B6B),
     4: Color(0xFFFDCB6E),
   };
@@ -189,7 +189,7 @@ class _PlanHeader extends StatelessWidget {
     final phaseColor = _phaseColors[phase]!;
 
     return Container(
-      color: const Color(0xFF0F0F1E),
+      color: const Color(0xFF0A0A0A),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(children: [
         Expanded(
@@ -267,7 +267,7 @@ class _WeekStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFF0F0F1E),
+      color: const Color(0xFF0A0A0A),
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -329,21 +329,21 @@ class _WeekStrip extends StatelessWidget {
                       fontWeight: isSelected
                           ? FontWeight.bold : FontWeight.normal,
                       color: isSelected
-                          ? const Color(0xFF00CEC9) : Colors.white38,
+                          ? const Color(0xFFC0C0C0) : Colors.white38,
                     ),
                   ),
                   const SizedBox(height: 4),
                   // Underline (selected) / check (all done)
                   if (allDone)
                     const Icon(Icons.check_circle,
-                        size: 14, color: Color(0xFF00CEC9))
+                        size: 14, color: Color(0xFFC0C0C0))
                   else if (isSelected)
                     Container(
                       height: 2, width: 28,
                       decoration: BoxDecoration(
                         color: isToday
                             ? const Color(0xFFFF6B6B)
-                            : const Color(0xFF6C5CE7),
+                            : const Color(0xFF8DC63F),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     )
@@ -484,13 +484,14 @@ class _WorkoutDayViewState extends State<_WorkoutDayView> {
             ),
             if (_workoutExpanded) ...[
               const SizedBox(height: 12),
-              for (final ex in widget.exercises)
-                _ExerciseCard(
-                  ex: ex,
-                  canToggle: canToggle,
-                  rp: widget.rp,
-                  isRecovery: widget.isRecovery,
-                ),
+              // Swipeable card carousel — one exercise at a time, GIF
+              // always visible, name on top, sets/reps below the GIF.
+              _ExerciseCarousel(
+                exercises: widget.exercises,
+                canToggle: canToggle,
+                rp: widget.rp,
+                isRecovery: widget.isRecovery,
+              ),
             ],
 
             if (widget.showBanner) ...[
@@ -538,7 +539,7 @@ class _SectionHeader extends StatelessWidget {
         child: Container(
           width: 32, height: 32,
           decoration: BoxDecoration(
-            color: const Color(0xFF2A2A3E),
+            color: const Color(0xFF1E1E1E),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(expanded ? Icons.keyboard_arrow_up : Icons.add,
@@ -580,8 +581,102 @@ class _WarmUpCard extends StatelessWidget {
   );
 }
 
-// ─── Exercise card ────────────────────────────────────────────────────────────
-class _ExerciseCard extends StatefulWidget {
+// ─── Exercise carousel — swipe left/right through exercises ──────────────────
+class _ExerciseCarousel extends StatefulWidget {
+  final List            exercises;
+  final bool            canToggle;
+  final RoutineProvider rp;
+  final bool            isRecovery;
+  const _ExerciseCarousel({
+    required this.exercises,
+    required this.canToggle,
+    required this.rp,
+    this.isRecovery = false,
+  });
+
+  @override
+  State<_ExerciseCarousel> createState() => _ExerciseCarouselState();
+}
+
+class _ExerciseCarouselState extends State<_ExerciseCarousel> {
+  late final PageController _controller;
+  int _page = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = PageController(viewportFraction: 0.9);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.exercises.isEmpty) {
+      return const SizedBox(
+        height: 200,
+        child: Center(
+          child: Text('No exercises for this day',
+              style: TextStyle(color: Colors.white54)),
+        ),
+      );
+    }
+
+    return Column(children: [
+      SizedBox(
+        height: 480,
+        child: PageView.builder(
+          controller: _controller,
+          itemCount: widget.exercises.length,
+          onPageChanged: (i) => setState(() => _page = i),
+          itemBuilder: (context, i) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: _ExerciseCard(
+              ex: widget.exercises[i],
+              canToggle: widget.canToggle,
+              rp: widget.rp,
+              isRecovery: widget.isRecovery,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+
+      // Page indicator dots — filled teal when that exercise is done
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(widget.exercises.length, (i) {
+          final done = widget.exercises[i]['is_completed'] == 1;
+          final isCurrent = i == _page;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: isCurrent ? 10 : 7,
+            height: 7,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: done
+                  ? const Color(0xFFC0C0C0)
+                  : (isCurrent ? Colors.white : Colors.white24),
+            ),
+          );
+        }),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        '${_page + 1} / ${widget.exercises.length}  •  swipe to browse',
+        style: const TextStyle(color: Colors.white38, fontSize: 11),
+      ),
+    ]);
+  }
+}
+
+// ─── Exercise card — name on top, GIF always visible, sets/reps below ────────
+class _ExerciseCard extends StatelessWidget {
   final Map             ex;
   final bool            canToggle;
   final bool            isRecovery;
@@ -593,26 +688,12 @@ class _ExerciseCard extends StatefulWidget {
     this.isRecovery = false,
   });
 
-  @override
-  State<_ExerciseCard> createState() => _ExerciseCardState();
-}
-
-class _ExerciseCardState extends State<_ExerciseCard> {
-  bool _expanded = false;
-
   static const _colors = {
-    'Chest':     Color(0xFF6C5CE7), 'Back':      Color(0xFF0984E3),
+    'Chest':     Color(0xFF8DC63F), 'Back':      Color(0xFF0984E3),
     'Legs':      Color(0xFF00B894), 'Shoulders': Color(0xFFE17055),
     'Arms':      Color(0xFFFD79A8), 'Triceps':   Color(0xFFA29BFE),
     'Biceps':    Color(0xFF74B9FF), 'Core':      Color(0xFF55EFC4),
     'Cardio':    Color(0xFFFF7675), 'FullBody':  Color(0xFFFDCB6E),
-  };
-  static const _icons = {
-    'Chest': Icons.fitness_center,  'Back':      Icons.airline_seat_flat,
-    'Legs':  Icons.directions_walk, 'Shoulders': Icons.accessibility_new,
-    'Arms':  Icons.sports_handball, 'Triceps':   Icons.sports_handball,
-    'Biceps':Icons.sports_handball, 'Core':      Icons.crop_rotate,
-    'Cardio':Icons.directions_run,  'FullBody':  Icons.sports_gymnastics,
   };
 
   // Parses "12,10,8,6" → "12 Reps • 10 Reps • 8 Reps • 6 Reps"
@@ -637,197 +718,219 @@ class _ExerciseCardState extends State<_ExerciseCard> {
 
   @override
   Widget build(BuildContext context) {
-    final ex         = widget.ex;
-    final canToggle   = widget.canToggle;
-    final rp          = widget.rp;
-    final isRecovery  = widget.isRecovery;
-
     final muscle    = ex['muscle_group'] as String? ?? 'Chest';
-    final color     = _colors[muscle] ?? const Color(0xFF6C5CE7);
-    final icon      = _icons[muscle]  ?? Icons.fitness_center;
+    final color     = _colors[muscle] ?? const Color(0xFF8DC63F);
     final sets      = (ex['sets'] as num?)?.toInt() ?? 3;
     final rawReps   = (ex['reps'] as String? ?? '10').trim();
     final isDone    = ex['is_completed'] == 1;
     final exId      = (ex['id'] as num).toInt();
     final equipment = ex['equipment'] as String? ?? '';
     final gifUrl    = ex['gif_url'] as String?;
+    final technique = ex['technique'] as String? ?? 'normal';
+    final supersetGroup   = ex['superset_group'];
+    final supersetPartner = ex['superset_partner_name'] as String?;
 
-    final repLabel = isRecovery ? rawReps : _buildRepLabel(rawReps, sets);
+    final repLabel   = isRecovery ? rawReps : _buildRepLabel(rawReps, sets);
+    final isSuperset = technique == 'superset' && supersetGroup != null;
+    final isDropset  = technique == 'dropset';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A2E),
-        borderRadius: BorderRadius.circular(14),
+        color: const Color(0xFF161616),
+        borderRadius: BorderRadius.circular(20),
         border: isDone
-            ? Border.all(color: const Color(0xFF00CEC9), width: 1.5)
-            : null,
+            ? Border.all(color: const Color(0xFFC0C0C0), width: 2)
+            : (isSuperset
+            ? Border(left: BorderSide(color: color.withOpacity(0.8), width: 5))
+            : Border.all(color: Colors.white12)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(children: [
-        // ── Main row — tap anywhere to expand/collapse the GIF ─────────────
-        InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => _expanded = !_expanded),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              // Thumbnail
-              Stack(children: [
-                Container(
-                  width: 64, height: 64,
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(icon, color: color, size: 30),
-                ),
-                if (isDone)
-                  Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF00CEC9).withOpacity(0.3),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.check, color: Colors.white, size: 28),
-                    ),
-                  ),
-              ]),
-              const SizedBox(width: 14),
-
-              // Name + reps
+        // ── Top: exercise name + equipment + done indicator ─────────────────
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(
-                    ex['name'] ?? '',
-                    style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600,
-                      color: isDone ? Colors.white54 : Colors.white,
-                      decoration: isDone
-                          ? TextDecoration.lineThrough : TextDecoration.none,
+                child: Text(
+                  ex['name'] ?? '',
+                  style: TextStyle(
+                    fontSize: 19, fontWeight: FontWeight.bold,
+                    color: isDone ? Colors.white54 : Colors.white,
+                    decoration: isDone
+                        ? TextDecoration.lineThrough : TextDecoration.none,
+                  ),
+                ),
+              ),
+              if (isDone)
+                const Icon(Icons.check_circle,
+                    color: Color(0xFFC0C0C0), size: 22),
+            ]),
+            if (equipment.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(children: [
+                Icon(Icons.fitness_center, size: 12, color: color),
+                const SizedBox(width: 4),
+                Text(equipment,
+                    style: TextStyle(color: color, fontSize: 12)),
+              ]),
+            ],
+            // Training-technique badge
+            if (isDropset) ...[
+              const SizedBox(height: 6),
+              _TechniqueBadge(
+                emoji: '🔥',
+                label: 'Drop Set — extra set to finish',
+                color: const Color(0xFFFF6B6B),
+              ),
+            ] else if (isSuperset) ...[
+              const SizedBox(height: 6),
+              _TechniqueBadge(
+                emoji: '🔗',
+                label: supersetPartner != null
+                    ? 'Superset with: $supersetPartner'
+                    : 'Superset — no rest to next',
+                color: const Color(0xFF8DC63F),
+              ),
+            ],
+          ]),
+        ),
+
+        // ── GIF — always visible, fills remaining card space ────────────────
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: double.infinity,
+                color: Colors.black26,
+                child: (gifUrl == null || gifUrl.isEmpty)
+                    ? const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.image_not_supported_outlined,
+                          color: Colors.white24, size: 32),
+                      SizedBox(height: 8),
+                      Text('No demo available yet',
+                          style: TextStyle(
+                              color: Colors.white38, fontSize: 12)),
+                    ],
+                  ),
+                )
+                    : Image.network(
+                  gifUrl,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(
+                      child: SizedBox(
+                        width: 28, height: 28,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    );
+                  },
+                  errorBuilder: (context, error, stack) => const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.broken_image_outlined,
+                            color: Colors.white24, size: 32),
+                        SizedBox(height: 8),
+                        Text('Could not load demo',
+                            style: TextStyle(
+                                color: Colors.white38, fontSize: 12)),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(repLabel,
-                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                  if (equipment.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Row(children: [
-                      const Icon(Icons.fitness_center,
-                          size: 10, color: Colors.white38),
-                      const SizedBox(width: 4),
-                      Text(equipment,
-                          style: const TextStyle(
-                              color: Colors.white38, fontSize: 11)),
-                    ]),
-                  ],
-                ]),
+                ),
               ),
-
-              // Expand chevron
-              AnimatedRotation(
-                turns: _expanded ? 0.5 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: const Icon(Icons.keyboard_arrow_down,
-                    color: Colors.white38),
-              ),
-              const SizedBox(width: 4),
-
-              // Three-dot menu — dedicated control for marking done/undone
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, color: Colors.white38),
-                color: const Color(0xFF2A2A3E),
-                onSelected: (v) {
-                  if (v == 'toggle' && canToggle) rp.toggleExercise(exId, !isDone);
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'toggle',
-                    enabled: canToggle,
-                    child: Row(children: [
-                      Icon(
-                        isDone ? Icons.undo : Icons.check_circle_outline,
-                        size: 18,
-                        color: isDone
-                            ? Colors.redAccent : const Color(0xFF00CEC9),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(isDone ? 'Mark undone' : 'Mark done'),
-                    ]),
-                  ),
-                ],
-              ),
-            ]),
+            ),
           ),
         ),
 
-        // ── Expandable GIF dropdown ──────────────────────────────────────────
-        AnimatedSize(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeInOut,
-          child: _expanded ? _GifPanel(gifUrl: gifUrl) : const SizedBox.shrink(),
+        // ── Sets/Reps — displayed below the GIF ─────────────────────────────
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A0A0A),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(children: [
+            Text(
+              isRecovery ? 'DURATION' : 'SETS × REPS',
+              style: const TextStyle(
+                  color: Colors.white38,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              repLabel,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600),
+            ),
+          ]),
+        ),
+
+        // ── Mark done / undone button ────────────────────────────────────────
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: canToggle
+                  ? () => rp.toggleExercise(exId, !isDone)
+                  : null,
+              icon: Icon(isDone ? Icons.undo : Icons.check_circle_outline,
+                  size: 18),
+              label: Text(isDone ? 'Mark Undone' : 'Mark Done'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isDone
+                    ? Colors.grey.shade700
+                    : const Color(0xFFC0C0C0),
+                foregroundColor:
+                isDone ? Colors.white70 : const Color(0xFF0A0A0A),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ),
         ),
       ]),
     );
   }
 }
 
-// Displays the exercise GIF, a loading spinner while it loads, and a
-// graceful fallback if no GIF was matched or the network request fails.
-class _GifPanel extends StatelessWidget {
-  final String? gifUrl;
-  const _GifPanel({required this.gifUrl});
+// Small pill-shaped badge used for dropset/superset labels on the card
+class _TechniqueBadge extends StatelessWidget {
+  final String emoji, label;
+  final Color  color;
+  const _TechniqueBadge({
+    required this.emoji, required this.label, required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      constraints: const BoxConstraints(maxHeight: 220),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black26,
-        borderRadius: BorderRadius.circular(12),
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withOpacity(0.4)),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: (gifUrl == null || gifUrl!.isEmpty)
-          ? const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.image_not_supported_outlined,
-                color: Colors.white24, size: 32),
-            SizedBox(height: 8),
-            Text('No demo available yet',
-                style: TextStyle(color: Colors.white38, fontSize: 12)),
-          ]),
-        ),
-      )
-          : Image.network(
-        gifUrl!,
-        fit: BoxFit.contain,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 48),
-            child: Center(
-              child: SizedBox(
-                width: 28, height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            ),
-          );
-        },
-        errorBuilder: (context, error, stack) => const Padding(
-          padding: EdgeInsets.symmetric(vertical: 32),
-          child: Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.broken_image_outlined,
-                  color: Colors.white24, size: 32),
-              SizedBox(height: 8),
-              Text('Could not load demo',
-                  style: TextStyle(color: Colors.white38, fontSize: 12)),
-            ]),
-          ),
-        ),
+      child: Text(
+        '$emoji $label',
+        style: TextStyle(
+            color: color, fontSize: 11, fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -845,7 +948,7 @@ class _BottomActions extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       decoration: const BoxDecoration(
-        color: Color(0xFF0F0F1E),
+        color: Color(0xFF0A0A0A),
         border: Border(top: BorderSide(color: Colors.white12)),
       ),
       child: Row(children: [
@@ -893,7 +996,7 @@ class _BottomActions extends StatelessWidget {
   void _startSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1A1A2E),
+      backgroundColor: const Color(0xFF161616),
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => Padding(
@@ -942,7 +1045,7 @@ class _CompletionBanner extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-            colors: [Color(0xFF6C5CE7), Color(0xFF00CEC9)]),
+            colors: [Color(0xFF8DC63F), Color(0xFF2A3B12)]),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(children: [
@@ -985,7 +1088,7 @@ class _CompletionBanner extends StatelessWidget {
               label: const Text('New Routine'),
               style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF6C5CE7),
+                  foregroundColor: const Color(0xFF8DC63F),
                   padding: const EdgeInsets.symmetric(vertical: 14)),
             ),
           ),
